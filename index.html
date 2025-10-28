@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Observatory of Echoes</title>
+<style>
+/* -------------------------- */
+/* COSMIC SKIN (heavy CSS)    */
+/* -------------------------- */
+:root{
+  --bg1:#070912; --bg2:#0b1330; --bg3:#09111e;
+  --ink:#f2f6ff; --veil:#a6b8ff; --glow:#9ad5ff;
+  --accent:#c19bff; --accent2:#94ffd9; --flare:#ffd18f;
+  --grain: url('data:image/svg+xml;utf8,\
+  <svg xmlns="http://www.w3.org/2000/svg" width=\"140\" height=\"140\" viewBox=\"0 0 140 140\">\
+  <filter id=\"n\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.8\" numOctaves=\"2\"/><feColorMatrix type=\"saturate\" values=\"0\"/></filter>\
+  <rect width=\"100%\" height=\"100%\" filter=\"url(%23n)\" opacity=\"0.18\"/></svg>');
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, Inter, Arial;
+  color:var(--ink);
+  background:
+    radial-gradient(1200px 900px at 68% 18%, #111a40 0 60%, transparent 70%),
+    radial-gradient(900px 700px at 20% 80%, #0a0f24 0 55%, transparent 70%),
+    linear-gradient(180deg, var(--bg1), var(--bg2) 40%, var(--bg3));
+  overflow:hidden;
+}
+
+/* Parallax starfields */
+#stars, #stars2, #stars3{
+  position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.85;
+  background-image:
+    radial-gradient(1px 1px at 10% 20%, #d9e7ff 40%, transparent 41%),
+    radial-gradient(1px 1px at 30% 80%, #bcd6ff 40%, transparent 41%),
+    radial-gradient(1px 1px at 50% 60%, #ffffff 40%, transparent 41%),
+    radial-gradient(1px 1px at 70% 30%, #d3f0ff 40%, transparent 41%),
+    radial-gradient(1px 1px at 90% 40%, #c8e7ff 40%, transparent 41%);
+  transform:translateZ(0);
+}
+#stars2{opacity:.55; filter:blur(.6px)}
+#stars3{opacity:.35; filter:blur(1px)}
+
+#vignette{
+  position:fixed; inset:-10vmax; pointer-events:none; z-index:2;
+  background:
+    radial-gradient(120vmax 60vmax at 50% 10%, transparent 60%, rgba(0,0,0,.25) 100%),
+    radial-gradient(100vmax 60vmax at -20% 120%, rgba(0,0,0,.22), transparent 60%),
+    radial-gradient(100vmax 60vmax at 120% 120%, rgba(0,0,0,.22), transparent 60%);
+  mix-blend-mode:multiply;
+}
+
+/* Grain overlay */
+#grain{
+  position:fixed; inset:0; pointer-events:none; z-index:3;
+  background-image: var(--grain);
+  background-size: 220px 220px;
+  mix-blend-mode:soft-light; opacity:.28;
+  animation: grainShift 6s steps(6) infinite;
+}
+@keyframes grainShift{
+  0%{transform:translate(0,0)}
+  100%{transform:translate(140px,140px)}
+}
+
+/* Canvas for the instrument */
+#sky{
+  position:fixed; inset:0; z-index:1;
+  filter: saturate(1.05) contrast(1.05);
+}
+
+/* Floating HUD */
+#hud{
+  position:fixed; left:2rem; bottom:2rem; z-index:4;
+  background: linear-gradient( to bottom right, rgba(255,255,255,.08), rgba(255,255,255,.02) );
+  border:1px solid rgba(255,255,255,.12);
+  backdrop-filter: blur(10px) saturate(120%);
+  color:#eaf2ff; padding:14px 16px; border-radius:16px;
+  width:min(480px, 90vw); box-shadow: 0 10px 30px rgba(0,0,0,.35);
+}
+#hud h1{font-size:16px;margin:0 0 8px 0;letter-spacing:.5px}
+#hud p{margin:.35em 0; line-height:1.35; font-size:13.5px; color:#dfe9ff}
+.rule{
+  display:inline-block; margin:.2rem .3rem .2rem 0; padding:.3rem .5rem;
+  border-radius:999px; font-size:12px; letter-spacing:.2px; white-space:nowrap;
+  border:1px dashed rgba(255,255,255,.18); color:#cfe2ff;
+  background: rgba(255,255,255,.05);
+}
+kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; padding:0 .2rem}
+
+#prompt{
+  position:fixed; top:2.2rem; left:50%; transform:translateX(-50%);
+  z-index:4; text-align:center; max-width:min(80ch, 92vw);
+  color:#e9efff; letter-spacing:.3px; opacity:.9;
+  background: linear-gradient( to right, rgba(255,255,255,.08), rgba(255,255,255,.02) );
+  border:1px solid rgba(255,255,255,.15);
+  padding:10px 14px; border-radius:14px; backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0,0,0,.3);
+}
+
+/* Cursor orb that chases last event */
+#orb{
+  position:fixed; width:18px; height:18px; border-radius:50%;
+  pointer-events:none; z-index:5; transform:translate(-50%,-50%);
+  background: radial-gradient(circle at 35% 35%, #fff, #bfe4ff 50%, #81c7ff 70%, transparent 72%);
+  box-shadow: 0 0 30px #6ac3ff66, inset 0 0 12px #ffffffaa;
+  mix-blend-mode: screen; opacity:.9; transition: transform .14s ease, opacity .6s ease;
+}
+
+/* The rare eclipse veil */
+#eclipse{
+  position:fixed; inset:0; z-index:2; pointer-events:none;
+  background: radial-gradient(60vmax 60vmax at var(--ex,50%) var(--ey,50%),
+    rgba(0,0,0,.5), rgba(0,0,0,.7) 40%, rgba(0,0,0,.92) 70%);
+  opacity:0; transition: opacity 1.6s ease;
+}
+
+/* Palette transitions */
+.palette-shift{
+  animation: hue 9s ease-in-out forwards;
+}
+@keyframes hue{
+  0%{ filter:hue-rotate(0deg) }
+  100%{ filter:hue-rotate(40deg) saturate(1.15) }
+}
+
+/* Tooltip hint bob */
+.hint-bob{ animation: bob 4s ease-in-out infinite }
+@keyframes bob{
+  0%,100%{ transform:translate(-50%,-8px) }
+  50%{ transform:translate(-50%,0) }
+}
+
+/* Hidden accessible text area to capture focus if needed */
+#capture{
+  position:fixed; inset:0; opacity:0; color:transparent; background:transparent; border:0;
+}
+</style>
+</head>
+<body>
+
+<div id="stars"></div>
+<div id="stars2"></div>
+<div id="stars3"></div>
+
+<canvas id="sky"></canvas>
+<div id="eclipse" aria-hidden="true"></div>
+<div id="vignette" aria-hidden="true"></div>
+<div id="grain" aria-hidden="true"></div>
+
+<div id="prompt" class="hint-bob">
+  Type to tune the sky. Space or Enter releases a phrase. Pause to breathe.
+</div>
+
+<div id="hud" role="note" aria-live="polite">
+  <h1>Observatory of Echoes</h1>
+  <p><span class="rule">Tempo shapes wind</span> <span class="rule">Pause = breath release</span> <span class="rule">Space/Enter = phrase</span></p>
+  <p><span class="rule"><kbd>cat</kbd> → meow ripple</span> <span class="rule"><kbd>dua</kbd> → bell bloom</span> <span class="rule"><kbd>amin</kbd> → aurora</span></p>
+  <p><span class="rule"><kbd>love</kbd> → heart swarm</span> <span class="rule"><kbd>sea</kbd> → tide</span> <span class="rule"><kbd>light</kbd> → flare</span> <span class="rule"><kbd>star</kbd> → burst</span></p>
+</div>
+
+<div id="orb" aria-hidden="true"></div>
+
+<textarea id="capture" spellcheck="false" aria-label="Hidden text capture"></textarea>
+
+<script>
+/* -------------------------------------------
+   Observatory of Echoes — JS Instrument
+   No external assets. WebAudio + Canvas.
+-------------------------------------------- */
+(() => {
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d', { alpha:true });
+  const orb = document.getElementById('orb');
+  const eclipse = document.getElementById('eclipse');
+  const prompt = document.getElementById('prompt');
+  const capture = document.getElementById('capture');
+
+  // Sizing
+  let W=innerWidth, H=innerHeight;
+  const DPR = Math.min(2, devicePixelRatio||1);
+  function resize(){
+    W = innerWidth; H = innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W+'px'; canvas.style.height = H+'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  addEventListener('resize', resize, {passive:true}); resize();
+
+  // Global state
+  const particles = [];
+  const trails = [];
+  const comets = [];
+  const auroras = [];
+  const flares = [];
+  const tides = [];
+
+  let lastKeyTime = 0;
+  let tempoMS = 240; // rolling avg
+  let buffer = '';   // current phrase buffer
+  let totalKeys = 0;
+  let lastEventPos = {x: W*0.5, y: H*0.5};
+
+  // Audio
+  const AC = new (window.AudioContext||window.webkitAudioContext)();
+  const master = AC.createGain(); master.gain.value = 0.11; master.connect(AC.destination);
+
+  function bleep(freq=440, dur=0.08, type='sine', when=0, gain=0.5){
+    const t = AC.currentTime + when;
+    const o = AC.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    const g = AC.createGain(); g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g).connect(master); o.start(t); o.stop(t+dur+0.02);
+  }
+  function bell(freq=660){
+    const now = AC.currentTime;
+    [0,3,7,12].forEach((semi,i) => {
+      bleep(freq*Math.pow(2,semi/12), 0.5- i*0.08, 'sine', i*0.01, 0.35 - i*0.06);
+    });
+  }
+  function meow(){
+    const now = AC.currentTime;
+    const o = AC.createOscillator(); o.type='sawtooth';
+    const g = AC.createGain(); g.gain.value=0.0001;
+    const f = AC.createBiquadFilter(); f.type='bandpass'; f.frequency.value=500;
+    o.frequency.setValueAtTime(220, now);
+    o.frequency.exponentialRampToValueAtTime(700, now+0.2);
+    o.frequency.exponentialRampToValueAtTime(330, now+0.5);
+    g.gain.exponentialRampToValueAtTime(0.4, now+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+0.55);
+    o.connect(f).connect(g).connect(master); o.start(now); o.stop(now+0.6);
+  }
+  function tideSound(){
+    const now = AC.currentTime;
+    const n = AC.createNoise ? AC.createNoise() : null; // not standard; fallback synth:
+    // fallback: stack many detuned sines
+    for(let i=0;i<6;i++){
+      bleep(40+Math.random()*30, .9+Math.random()*0.4, 'sine', i*0.02, 0.07);
+    }
+  }
+
+  // Particles
+  function spawnMote(x,y, vx,vy, life=120, hue=210){
+    particles.push({x,y,vx,vy,life,age:0, size: 1.4+Math.random()*2.4, hue});
+  }
+  function spawnTrail(x,y, life=90, hue=200){
+    trails.push({x,y,life,age:0, opacity:1, hue});
+  }
+  function spawnComet(){
+    const y = 60 + Math.random()*(H-120);
+    const x = Math.random()<0.5 ? -80 : W+80;
+    const vx = x<0 ? (1.8+Math.random()*1.2) : -(1.8+Math.random()*1.2);
+    comets.push({x,y,vx, life: W/Math.abs(vx)+120, age:0});
+  }
+  function spawnAurora(){
+    auroras.push({t:0, life: 360+Math.random()*180, x: W*0.5 + (Math.random()-0.5)*W*0.4});
+  }
+  function spawnFlare(x,y){
+    flares.push({x,y,t:0, life:120});
+  }
+  function spawnTide(){
+    tides.push({t:0, life: 200});
+  }
+
+  // Utility
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function randInRing(r1,r2){ const a=Math.random()*Math.PI*2; const r=r1+Math.random()*(r2-r1); return {x:Math.cos(a)*r, y:Math.sin(a)*r}; }
+
+  // Tempo computation
+  function updateTempo(now){
+    if(lastKeyTime){
+      const dt = now - lastKeyTime;
+      tempoMS = tempoMS*0.8 + dt*0.2;
+    }
+    lastKeyTime = now;
+  }
+
+  // Palette shifter
+  function paletteShift(){
+    document.body.classList.remove('palette-shift'); void document.body.offsetWidth;
+    document.body.classList.add('palette-shift');
+  }
+
+  // Orb move
+  function moveOrb(x,y){
+    orb.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  // Phrase release (on space/enter or breath pause)
+  function releasePhrase(trigger='space'){
+    if(!buffer) return;
+    // center position with slight orbit around last position
+    const offset = randInRing(40, 180);
+    const cx = clamp(lastEventPos.x + offset.x, 40, W-40);
+    const cy = clamp(lastEventPos.y + offset.y, 40, H-40);
+    lastEventPos = {x:cx, y:cy};
+    moveOrb(cx, cy);
+
+    // spawn a ring of motes scaled by buffer length
+    const n = clamp(6 + buffer.length*0.8, 8, 48);
+    const wind = clamp( (260-tempoMS)/260, -0.2, 1.2 ); // -slow, +fast
+    for(let i=0;i<n;i++){
+      const a = (i/n)*Math.PI*2 + Math.random()*0.3*wind;
+      const sp = 0.6 + Math.random()*2.2 + wind*1.6;
+      spawnMote(cx, cy, Math.cos(a)*sp, Math.sin(a)*sp, 100+Math.random()*80, 190+wind*100);
+    }
+    // trailing halo
+    spawnTrail(cx, cy, 120, 200+wind*60);
+
+    // secrets
+    const key = buffer.toLowerCase();
+    if(key.includes('cat')){ meow(); spawnFlare(cx,cy); }
+    if(key.includes('dua')){ bell(); spawnAurora(); }
+    if(key.includes('amin')){ bell(523); spawnAurora(); }
+    if(key.includes('love')){
+      // heart swarm
+      const base = Math.PI; // heart curve param
+      for(let t=-Math.PI; t<Math.PI; t+=0.2){
+        const xh = 16*Math.pow(Math.sin(t),3);
+        const yh = -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t));
+        spawnMote(cx+xh*6, cy+yh*6, (Math.random()-0.5)*1.2, (Math.random()-0.5)*1.2, 140, 340);
+      }
+      bell(784);
+    }
+    if(key.includes('sea')){ spawnTide(); tideSound(); }
+    if(key.includes('light')){ spawnFlare(cx, cy); bell(880); }
+    if(key.includes('star')){
+      for(let i=0;i<24;i++){
+        const a=Math.random()*Math.PI*2, sp=1+Math.random()*3.5;
+        spawnMote(cx, cy, Math.cos(a)*sp, Math.sin(a)*sp, 160, 210+Math.random()*40);
+      }
+      bell(660);
+    }
+
+    // occasional eclipse after long pause
+    if(tempoMS>900 && Math.random()<0.5){
+      eclipse.style.setProperty('--ex', (cx/W*100)+'%');
+      eclipse.style.setProperty('--ey', (cy/H*100)+'%');
+      eclipse.style.opacity = 1;
+      setTimeout(()=> eclipse.style.opacity = 0, 1600);
+    }
+
+    // palette shift at phrase edges
+    paletteShift();
+
+    buffer = '';
+  }
+
+  // Breath timer
+  let breathTimer = null;
+  function resetBreath(){
+    if(breathTimer) clearTimeout(breathTimer);
+    breathTimer = setTimeout(()=> releasePhrase('breath'), 1600);
+  }
+
+  // Draw loop
+  function draw(){
+    requestAnimationFrame(draw);
+    // fade canvas
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle = 'rgba(7,9,18,0.08)';
+    ctx.fillRect(0,0,W,H);
+
+    // trails
+    for(let i=trails.length-1;i>=0;i--){
+      const t = trails[i]; t.age++;
+      const p = t.age/t.life;
+      ctx.globalCompositeOperation='screen';
+      const r = 30 + p*120;
+      const grd = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, r);
+      grd.addColorStop(0, `hsla(${t.hue}, 90%, 70%, ${1-p})`);
+      grd.addColorStop(1, `hsla(${t.hue}, 90%, 70%, 0)`);
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(t.x, t.y, r, 0, Math.PI*2); ctx.fill();
+      if(t.age>t.life) trails.splice(i,1);
+    }
+
+    // particles
+    const wind = clamp( (260-tempoMS)/260, -0.2, 1.2 );
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i]; p.age++;
+      // curl noise-ish drift
+      const a = Math.sin((p.x+p.age)*0.01) + Math.cos((p.y-p.age)*0.013);
+      p.vx += Math.cos(a)*0.02*(1+wind); p.vy += Math.sin(a)*0.02*(1+wind);
+      p.x += p.vx; p.y += p.vy;
+      const lifeRatio = p.age/p.life;
+      const o = 1 - lifeRatio;
+      ctx.globalCompositeOperation='screen';
+      ctx.fillStyle = `hsla(${p.hue}, 95%, ${65+Math.sin(p.age*0.2)*8}%, ${o})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size*(1+wind*0.4), 0, Math.PI*2); ctx.fill();
+      if(p.age>p.life) particles.splice(i,1);
+    }
+
+    // comets
+    for(let i=comets.length-1;i>=0;i--){
+      const c = comets[i]; c.age++; c.x += c.vx;
+      ctx.globalCompositeOperation='screen';
+      ctx.strokeStyle = `rgba(180,220,255,.6)`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(c.x, c.y);
+      ctx.lineTo(c.x - c.vx*30, c.y + (c.vx>0?-1:1)*6); ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x, c.y, 2.5, 0, Math.PI*2); ctx.fillStyle='#ffffffaa'; ctx.fill();
+      if(c.age>c.life) comets.splice(i,1);
+    }
+
+    // aurora
+    for(let i=auroras.length-1;i>=0;i--){
+      const a = auroras[i]; a.t+=1.5; const p=a.t/a.life;
+      const yTop = 120 + Math.sin(a.t*0.01)*30;
+      const amp = 90 + Math.sin(a.t*0.02)*40;
+      ctx.globalCompositeOperation='screen';
+      const grd = ctx.createLinearGradient(a.x-200, yTop, a.x+200, yTop+amp);
+      grd.addColorStop(0, `hsla(${170+Math.sin(a.t*0.03)*30}, 90%, 70%, ${0.0+(1-p)*0.25})`);
+      grd.addColorStop(1, `hsla(${200+Math.cos(a.t*0.03)*30}, 90%, 70%, ${0.0+(1-p)*0.25})`);
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.moveTo(a.x-240, yTop);
+      for(let x=-240;x<=240;x+=10){
+        const yy = yTop + Math.sin((a.t*0.02)+(x*0.05))*12 + (Math.sin(x*0.12)*6);
+        ctx.lineTo(a.x+x, yy + amp*(0.3+0.7*(1-p)));
+      }
+      ctx.lineTo(a.x+240, H); ctx.lineTo(a.x-240, H); ctx.closePath(); ctx.fill();
+      if(a.t>a.life) auroras.splice(i,1);
+    }
+
+    // flares
+    for(let i=flares.length-1;i>=0;i--){
+      const f = flares[i]; f.t+=1.8; const p=f.t/f.life;
+      ctx.globalCompositeOperation='screen';
+      const r = 12 + p*160;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, r);
+      g.addColorStop(0, `rgba(255,255,255,${1-p})`);
+      g.addColorStop(0.2, `rgba(255,209,143,${0.9*(1-p)})`);
+      g.addColorStop(1, `rgba(255,209,143,0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x,f.y,r,0,Math.PI*2); ctx.fill();
+      if(p>1) flares.splice(i,1);
+    }
+
+    // tides
+    for(let i=tides.length-1;i>=0;i--){
+      const td=tides[i]; td.t+=1.6; const p=td.t/td.life;
+      ctx.globalCompositeOperation='screen';
+      const y = H*0.72 + Math.sin(td.t*0.04)*8;
+      const h = Math.min(220, 20 + p*220);
+      const grad = ctx.createLinearGradient(0,y,0,y+h);
+      grad.addColorStop(0, `rgba(130,190,255,${0.25*(1-p)})`);
+      grad.addColorStop(1, `rgba(30,60,120,0)`);
+      ctx.fillStyle = grad; ctx.fillRect(0,y,W,h);
+      if(p>1) tides.splice(i,1);
+    }
+  }
+  draw();
+
+  // Input handling
+  function onKey(e){
+    if(e.ctrlKey || e.metaKey) return;
+    if(AC.state==='suspended') AC.resume();
+    const now = performance.now();
+    updateTempo(now);
+    resetBreath();
+    totalKeys++;
+
+    // Move orb toward mirrored position (indirection)
+    const mx = clamp(W - lastEventPos.x + (Math.random()*40-20), 20, W-20);
+    const my = clamp(H - lastEventPos.y + (Math.random()*40-20), 20, H-20);
+    moveOrb(mx, my);
+
+    // Space / Enter = phrase release
+    if(e.key === ' ' || e.key === 'Enter'){
+      releasePhrase(e.key===' ' ? 'space' : 'enter');
+      bleep(200 + Math.random()*60, 0.05, 'triangle', 0, 0.12);
+      prompt.style.opacity = 0.25;
+      return;
+    }
+
+    // Backspace = soft scatter ping
+    if(e.key === 'Backspace'){
+      const n = 6+Math.floor(Math.random()*6);
+      for(let i=0;i<n;i++){
+        const o = randInRing(6,60);
+        spawnMote(mx+o.x,my+o.y, -o.x*0.02, -o.y*0.02, 60+Math.random()*40, 250);
+      }
+      bleep(320, 0.04, 'square', 0, 0.08);
+      return;
+    }
+
+    // Tab = comet
+    if(e.key === 'Tab'){
+      e.preventDefault();
+      spawnComet(); bleep(540,0.06,'sawtooth',0,0.1);
+      return;
+    }
+
+    // Printable?
+    if(e.key.length===1){
+      buffer += e.key;
+      const wind = clamp( (260-tempoMS)/260, -0.2, 1.2 );
+      const hue = 190 + (e.key===e.key.toUpperCase() ? 80 : 0) + wind*40;
+      const dir = Math.random()*Math.PI*2;
+      const sp = 0.8 + Math.random()*2.6 + wind*1.6;
+      spawnMote(mx, my, Math.cos(dir)*sp, Math.sin(dir)*sp, 100+Math.random()*80, hue);
+      if(Math.random()<0.25) spawnTrail(mx,my, 90, hue);
+      bleep(300 + (e.key.charCodeAt(0)%24)*18, 0.045, 'sine', 0, 0.06);
+    }
+
+    // Rare comet
+    if(totalKeys % 100 === 0) spawnComet();
+  }
+
+  addEventListener('keydown', onKey);
+
+  // Initial focus capture so mobile keyboards can show if needed
+  addEventListener('pointerdown', () => { capture.focus(); prompt.style.opacity=0.55; });
+
+})();
+</script>
+</body>
+</html>
